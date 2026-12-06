@@ -119,7 +119,7 @@ describe("orbit decision events", () => {
     expect(mocks.prisma.orbitDecisionEvent.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          OR: [{ source: null }, { source: { not: "auto-tag" } }],
+          OR: [{ source: null }, { source: "" }, { source: { notIn: ["auto-tag"] } }],
         }),
       })
     );
