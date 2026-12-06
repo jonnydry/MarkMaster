@@ -1,8 +1,11 @@
 import { EmbeddingProviderError, type ImageEmbedder } from "@/lib/embedding-provider";
 import {
+  fetchAllowlistedUrl,
+  IMAGE_FETCH_HOSTS,
   IMAGE_FETCH_MAX_REDIRECTS,
-  isAllowlistedImageUrl,
 } from "@/lib/image-fetch-allowlist";
+
+const IMAGE_FETCH_HOST_SET = new Set<string>(IMAGE_FETCH_HOSTS);
 
 export const IMAGE_FETCH_TIMEOUT_MS = 15_000;
 export const IMAGE_EMBED_TIMEOUT_MS = 120_000;
@@ -336,53 +339,27 @@ async function fetchAllowlistedImage(
   loggedUrl: string
 ): Promise<ImageFetchOutcome> {
   try {
-    let current = url;
-    for (let redirectsFollowed = 0; ; ) {
-      if (!isAllowlistedImageUrl(current)) {
-        return { ok: false, url: loggedUrl, status: "unsupported" };
-      }
-
-      const response = await fetch(current, {
+    const result = await fetchAllowlistedUrl(url, {
+      allowedHosts: IMAGE_FETCH_HOST_SET,
+      maxRedirects: IMAGE_FETCH_MAX_REDIRECTS,
+      init: {
         method: "GET",
-        redirect: "manual",
         signal: controller.signal,
         headers: {
           Accept: "image/avif,image/webp,image/png,image/jpeg,image/gif",
           "User-Agent": "MarkMaster/image-embedding",
         },
-      });
-
-      if (isRedirectStatus(response.status)) {
-        const next = redirectTarget(current, response.headers.get("location"));
-        await response.body?.cancel().catch(() => undefined);
-        if (!next || redirectsFollowed >= IMAGE_FETCH_MAX_REDIRECTS) {
-          return { ok: false, url: loggedUrl, status: "unsupported" };
-        }
-        current = next;
-        redirectsFollowed += 1;
-        continue;
-      }
-
-      return await readFetchedImage(response, loggedUrl);
+      },
+    });
+    if (!result.ok) {
+      return { ok: false, url: loggedUrl, status: "unsupported" };
     }
+    return await readFetchedImage(result.response, loggedUrl);
   } catch (error) {
     if (isTimeoutError(error) || controller.signal.aborted) {
       return { ok: false, url: loggedUrl, status: "timeout" };
     }
     return { ok: false, url: loggedUrl, status: "error" };
-  }
-}
-
-function isRedirectStatus(status: number): boolean {
-  return status === 301 || status === 302 || status === 303 || status === 307 || status === 308;
-}
-
-function redirectTarget(current: string, location: string | null): string | null {
-  if (!location) return null;
-  try {
-    return new URL(location, current).toString();
-  } catch {
-    return null;
   }
 }
 
