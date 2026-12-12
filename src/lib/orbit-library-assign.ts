@@ -13,6 +13,7 @@ import {
   ORBIT_LIBRARY_PACK_TAG_CAP,
   ORBIT_MAX_TAGS_PER_BOOKMARK,
 } from "@/lib/orbit-config";
+import { ORBIT_DECISION_SOURCE_AUTO_TAG } from "@/lib/orbit-decision-event-sources";
 import { OrbitScanError } from "@/lib/orbit-grok-schemas";
 import { normalizeTagKey } from "@/lib/orbit-grok-normalize";
 import {
@@ -577,7 +578,7 @@ export function buildLibraryAutoTagEvents(args: {
     events.push({
       bookmarkId,
       action: appliedAny ? "accepted" : "rejected",
-      source: "auto-tag",
+      source: ORBIT_DECISION_SOURCE_AUTO_TAG,
       originalSuggestion: {
         bookmarkId,
         confidence: suggestion?.confidence ?? "low",
