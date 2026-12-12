@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 
+import { findOrbitDecisionEventsForScope } from "@/lib/orbit-decision-events";
 import { buildBookmarkPayload, normalizeKey } from "@/lib/orbit-grok-normalize";
 import {
   assignOneOrbitBookmarkWithJev,
@@ -7,9 +8,7 @@ import {
 } from "@/lib/orbit-jev-assign";
 import {
   buildOrbitJevEvalCaseFromEvent,
-  autoTagCalibrationEventWhere,
   calibrateOrbitTagThresholds,
-  humanCalibrationEventWhere,
   scoreOrbitJevEvalCase,
   summarizeOrbitJevEval,
   type OrbitJevEvalScore,
@@ -20,11 +19,9 @@ import {
   orbitScanBookmarkInclude,
   withOrbitFolderHints,
 } from "@/lib/orbit-scan-bookmarks";
-import type { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
 import { isTypeSafeConfigured } from "@/lib/typesafe";
-import type { OrbitDecisionEventPayload } from "@/types";
 
 /**
  * Replays recorded Orbit review decisions. Reads the database named by
@@ -51,34 +48,22 @@ function percent(value: number | null) {
   return value === null ? "—" : `${(value * 100).toFixed(1)}%`;
 }
 
-async function loadEvents(
-  where: Prisma.OrbitDecisionEventWhereInput,
-  take: number
-): Promise<OrbitDecisionEventPayload[]> {
-  const rows = await prisma.orbitDecisionEvent.findMany({
-    where,
-    orderBy: { createdAt: "desc" },
-    take,
-    select: {
-      bookmarkId: true,
-      action: true,
-      source: true,
-      mode: true,
-      originalSuggestion: true,
-      reviewedSuggestion: true,
-    },
-  });
-  return rows as unknown as OrbitDecisionEventPayload[];
-}
-
 describe.skipIf(!REPLAY)("Orbit Jev replay over recorded review decisions", () => {
   afterAll(async () => {
     await prisma.$disconnect();
   });
 
   it("reports tag-score calibration from stored scores", async () => {
-    const human = await loadEvents(humanCalibrationEventWhere(USER_ID), EVENT_LIMIT);
-    const autoTag = await loadEvents(autoTagCalibrationEventWhere(USER_ID), EVENT_LIMIT);
+    const human = await findOrbitDecisionEventsForScope({
+      scope: "human-calibration",
+      userId: USER_ID,
+      take: EVENT_LIMIT,
+    });
+    const autoTag = await findOrbitDecisionEventsForScope({
+      scope: "auto-tag-calibration",
+      userId: USER_ID,
+      take: EVENT_LIMIT,
+    });
     const report = calibrateOrbitTagThresholds(human);
 
     console.log(
@@ -125,9 +110,13 @@ describe.skipIf(!REPLAY)("Orbit Jev replay over recorded review decisions", () =
     "re-runs Jev on recent decisions and reports shortlist misses",
     async () => {
       const userId = USER_ID!;
-      const events = (await loadEvents(humanCalibrationEventWhere(userId), LIVE_LIMIT)).filter(
-        (event) => event.originalSuggestion
-      );
+      const events = (
+        await findOrbitDecisionEventsForScope({
+          scope: "human-calibration",
+          userId,
+          take: LIVE_LIMIT,
+        })
+      ).filter((event) => event.originalSuggestion);
 
       const [tags, collections] = await Promise.all([
         prisma.tag.findMany({

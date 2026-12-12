@@ -4,6 +4,11 @@ import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 
 import { getContentTypeHints } from "@/lib/auto-tag";
+import {
+  autoTagCalibrationEventWhere,
+  humanCalibrationEventWhere,
+  learningHintDecisionSourceWhere,
+} from "@/lib/orbit-decision-event-sources";
 import { getOrbitBookmarkPrimaryText } from "@/lib/orbit-primary-text";
 import { prisma } from "./prisma";
 import type {
@@ -266,6 +271,36 @@ export async function recordOrbitDecisionEvents(args: {
   return { count: result.count };
 }
 
+export type OrbitCalibrationReadScope =
+  | "human-calibration"
+  | "auto-tag-calibration";
+
+export async function findOrbitDecisionEventsForScope(args: {
+  scope: OrbitCalibrationReadScope;
+  userId?: string;
+  take: number;
+}): Promise<OrbitDecisionEventPayload[]> {
+  const where =
+    args.scope === "human-calibration"
+      ? humanCalibrationEventWhere(args.userId)
+      : autoTagCalibrationEventWhere(args.userId);
+
+  const rows = await prisma.orbitDecisionEvent.findMany({
+    where,
+    orderBy: { createdAt: "desc" },
+    take: args.take,
+    select: {
+      bookmarkId: true,
+      action: true,
+      source: true,
+      mode: true,
+      originalSuggestion: true,
+      reviewedSuggestion: true,
+    },
+  });
+  return rows as unknown as OrbitDecisionEventPayload[];
+}
+
 export async function getOrbitLearningHintsForScan(args: {
   userId: string;
   bookmarks: BookmarkForLearning[];
@@ -286,7 +321,7 @@ export async function getOrbitLearningHintsForScan(args: {
     where: {
       userId: args.userId,
       createdAt: { gte: new Date(Date.now() - LEARNING_LOOKBACK_DAYS * 86_400_000) },
-      OR: [{ source: null }, { source: { not: "auto-tag" } }],
+      ...learningHintDecisionSourceWhere(),
     },
     orderBy: { createdAt: "desc" },
     take: MAX_RECENT_LEARNING_EVENTS,

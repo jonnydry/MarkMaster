@@ -9,6 +9,55 @@ function classPatternRule(pattern, message) {
   ];
 }
 
+// #66 — SSRF. Applies to every src TS/TSX file, including tests and every
+// override below. A later block must re-spread these or the ban disappears.
+const securitySyntaxRules = [
+  {
+    selector: "Property[key.name='redirect'][value.value='follow']",
+    message:
+      "Do not use redirect: \"follow\" in fetch — use redirect: \"manual\" and validate every hop (e.g. fetchAllowlistedUrl in src/lib/image-fetch-allowlist.ts or fetchPublic in src/lib/link-preview.ts) so redirects cannot bypass SSRF checks.",
+  },
+  {
+    selector: "Property[key.value='redirect'][value.value='follow']",
+    message:
+      "Do not use redirect: \"follow\" in fetch — use redirect: \"manual\" and validate every hop (e.g. fetchAllowlistedUrl in src/lib/image-fetch-allowlist.ts or fetchPublic in src/lib/link-preview.ts) so redirects cannot bypass SSRF checks.",
+  },
+];
+
+// #67 — Orbit decision source policy.
+const orbitDecisionSqlGuardRules = [
+  {
+    selector:
+      "TemplateElement[value.raw=/(?:\"source\"|\\bsource\\b)[\\s\\S]{0,20}(?:<>|!=|=|NOT\\s+IN|IN)[\\s\\S]{0,20}'(?:tag-audit|auto-tag)'/]",
+    message:
+      "Do not hardcode OrbitDecisionEvent source filters in SQL — use scanAnalyticsDecisionSourceSql() from src/lib/orbit-decision-event-sources.ts.",
+  },
+];
+
+const orbitDecisionDirectQueryGuardRules = [
+  {
+    selector:
+      "CallExpression[callee.type='MemberExpression'][callee.object.type='MemberExpression'][callee.object.property.name='orbitDecisionEvent'][callee.property.name=/^(findMany|findFirst|findFirstOrThrow|count|groupBy|aggregate)$/]",
+    message:
+      "Do not query prisma.orbitDecisionEvent directly — use a scoped reader from src/lib/orbit-decision-events.ts so non-review sources (tag-audit, auto-tag) cannot leak or crowd out human rows.",
+  },
+];
+
+const orbitDecisionSourceLiteralGuardRules = [
+  {
+    selector:
+      "Property[key.name='source'][value.value=/^(tag-audit|auto-tag)$/]",
+    message:
+      "Do not hardcode internal OrbitDecisionEvent source strings — import ORBIT_DECISION_SOURCE_* from src/lib/orbit-decision-event-sources.ts so every source is registered in ORBIT_INTERNAL_DECISION_SOURCE_POLICY.",
+  },
+];
+
+const orbitDecisionSourceGuardRules = [
+  ...orbitDecisionDirectQueryGuardRules,
+  ...orbitDecisionSqlGuardRules,
+];
+
+// #68 — Design language contract (see AGENTS.md).
 const baseDesignSyntaxRules = [
   ...classPatternRule(
     "/rounded-sm border border-hairline-(soft|strong) bg-surface-/",
@@ -81,6 +130,13 @@ const viewportHeightRules = [
   ),
 ];
 
+// Design + backdrop + viewport. Omitted piecemeal by the exemptions below.
+const designContractRules = [
+  ...baseDesignSyntaxRules,
+  ...backdropBlurRules,
+  ...viewportHeightRules,
+];
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -90,40 +146,92 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    // Design language & viewport layout guardrails — see AGENTS.md.
+    // Baseline. Flat config replaces no-restricted-syntax wholesale: every
+    // later block re-spreads the rules that must still apply to its files.
+    // Order: tests, then auth (auth wins on overlap), then exact-file
+    // exemptions that do not overlap each other.
     files: ["src/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-syntax": [
         "error",
-        ...baseDesignSyntaxRules,
-        ...backdropBlurRules,
-        ...viewportHeightRules,
+        ...designContractRules,
+        ...securitySyntaxRules,
+        ...orbitDecisionSourceGuardRules,
+        ...orbitDecisionSourceLiteralGuardRules,
       ],
     },
   },
   {
-    // Sticky header chrome is one of the two sanctioned backdrop-blur surfaces.
+    // Fixture source literals are allowed. Design, viewport, backdrop, the
+    // SSRF ban, the direct-query ban, and the SQL filter ban still apply.
+    // Kept before the auth block so auth tests do not regain design rules.
+    files: ["src/**/*.test.{ts,tsx}"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...designContractRules,
+        ...securitySyntaxRules,
+        ...orbitDecisionSourceGuardRules,
+      ],
+    },
+  },
+  {
+    // Auth splash may use intentional glow and shadow. Design, backdrop, and
+    // viewport rules are omitted. SSRF and Orbit guardrails (direct query,
+    // SQL filter, and source literals) stay on, including for auth tests,
+    // because this block replaces the test override for src/components/auth/**.
+    files: ["src/components/auth/**"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...securitySyntaxRules,
+        ...orbitDecisionSourceGuardRules,
+        ...orbitDecisionSourceLiteralGuardRules,
+      ],
+    },
+  },
+  {
+    // Scoped OrbitDecisionEvent readers live here, so the direct-query ban is
+    // omitted. Design, backdrop, viewport, SSRF, SQL filters, and source
+    // literals still apply. Exact path, so it does not match the *.test file.
+    files: ["src/lib/orbit-decision-events.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...designContractRules,
+        ...securitySyntaxRules,
+        ...orbitDecisionSqlGuardRules,
+        ...orbitDecisionSourceLiteralGuardRules,
+      ],
+    },
+  },
+  {
+    // Sticky header chrome is a sanctioned backdrop-blur surface, so those
+    // rules are omitted. Design, viewport, SSRF, and Orbit rules stay.
     files: ["src/lib/app-chrome.ts"],
     rules: {
       "no-restricted-syntax": [
         "error",
         ...baseDesignSyntaxRules,
         ...viewportHeightRules,
+        ...securitySyntaxRules,
+        ...orbitDecisionSourceGuardRules,
+        ...orbitDecisionSourceLiteralGuardRules,
       ],
     },
   },
   {
-    // Shared layout tokens own modal backdrop blur and viewport height math.
+    // Shared layout tokens own modal backdrop blur and viewport height math,
+    // so both of those rule groups are omitted. Design, SSRF, and Orbit stay.
     files: ["src/lib/app-layout.ts"],
     rules: {
-      "no-restricted-syntax": ["error", ...baseDesignSyntaxRules],
-    },
-  },
-  {
-    // Auth splash is allowed intentional glow/shadow effects for marketing chrome.
-    files: ["src/components/auth/**"],
-    rules: {
-      "no-restricted-syntax": "off",
+      "no-restricted-syntax": [
+        "error",
+        ...baseDesignSyntaxRules,
+        ...securitySyntaxRules,
+        ...orbitDecisionSourceGuardRules,
+        ...orbitDecisionSourceLiteralGuardRules,
+      ],
     },
   },
   globalIgnores([

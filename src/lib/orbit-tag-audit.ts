@@ -10,6 +10,7 @@ import {
   ORBIT_JEV_TAG_INCLUDE_THRESHOLD,
   ORBIT_JEV_TAG_STRONG_THRESHOLD,
 } from "@/lib/orbit-config";
+import { ORBIT_DECISION_SOURCE_TAG_AUDIT } from "@/lib/orbit-decision-event-sources";
 import {
   getOrbitLearningHintsForScan,
   recordOrbitDecisionEvents,
@@ -90,7 +91,7 @@ const EXCERPT_MAX = 200;
 const REJECTION_REASON_FALLBACK = "Rejected from the tag audit.";
 const PAIR_KEY_SEPARATOR = ":";
 const FALLBACK_TAG_COLOR = "#64748b";
-const TAG_AUDIT_SOURCE = "tag-audit";
+const TAG_AUDIT_SOURCE = ORBIT_DECISION_SOURCE_TAG_AUDIT;
 const TAG_AUDIT_MODE = "audit";
 const GROK_SCHEMA_NAME = "orbit_tag_audit_verdicts";
 const GROK_PROMPT_CACHE_KEY = "markmaster-orbit-tag-audit";

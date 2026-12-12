@@ -1,7 +1,5 @@
 import "server-only";
 
-import type { Prisma } from "@prisma/client";
-
 import { normalizeKey } from "@/lib/orbit-grok-normalize";
 import type {
   OrbitDecisionEventAction,
@@ -10,6 +8,12 @@ import type {
 } from "@/types";
 
 import type { OrbitJevAssignment, OrbitLabelPool } from "@/lib/orbit-jev-assign";
+
+export {
+  autoTagCalibrationEventWhere,
+  humanCalibrationEventWhere,
+  isHumanOrbitDecision,
+} from "@/lib/orbit-decision-event-sources";
 
 export type OrbitJevEvalCase = {
   bookmarkId: string;
@@ -209,33 +213,6 @@ export type OrbitTagOutcome = {
 };
 
 const ORIGINS = new Set<string>(["jev", "jev_new_name", "grok"]);
-const MACHINE_DECISION_SOURCES = new Set(["tag-audit", "auto-tag"]);
-
-export function isHumanOrbitDecision(event: { source?: string | null }) {
-  return event.source == null || event.source === "" || !MACHINE_DECISION_SOURCES.has(event.source);
-}
-
-export function humanCalibrationEventWhere(
-  userId?: string
-): Prisma.OrbitDecisionEventWhereInput {
-  return {
-    ...(userId ? { userId } : {}),
-    OR: [
-      { source: null },
-      { source: "" },
-      { source: { notIn: [...MACHINE_DECISION_SOURCES] } },
-    ],
-  };
-}
-
-export function autoTagCalibrationEventWhere(
-  userId?: string
-): Prisma.OrbitDecisionEventWhereInput {
-  return {
-    ...(userId ? { userId } : {}),
-    source: "auto-tag" as const,
-  };
-}
 
 /**
  * Per-tag verdicts from one review event. Accepted or edited: a suggested tag

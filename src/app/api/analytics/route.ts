@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDbUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { buildMediaBreakdown } from "@/lib/analytics";
+import { scanAnalyticsDecisionSourceSql } from "@/lib/orbit-decision-event-sources";
 import { getUserCachedJson } from "@/lib/upstash-cache";
 import { timeZoneSchema } from "@/lib/validations";
 import { Prisma } from "@prisma/client";
@@ -236,8 +237,7 @@ export async function GET(req: NextRequest) {
         COUNT(*)::bigint as count
       FROM "OrbitDecisionEvent"
       WHERE "userId" = ${user.id}
-        AND COALESCE("source", '') <> 'tag-audit'
-        AND COALESCE("source", '') <> 'auto-tag'
+        ${scanAnalyticsDecisionSourceSql()}
       ${fwTimeFilter}
       GROUP BY "action", COALESCE("originalSuggestion"->>'confidence', '')
     `;

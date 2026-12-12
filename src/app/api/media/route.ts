@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDbUser } from "@/lib/auth";
+import {
+  fetchAllowlistedUrl,
+  isAllowlistedMediaProxyUrl,
+  MEDIA_PROXY_HOSTS,
+} from "@/lib/image-fetch-allowlist";
 import { checkRateLimit, createRateLimitResponse } from "@/lib/rate-limit";
 import {
   createBoundedMediaStream,
@@ -16,11 +21,11 @@ import {
 // same-origin (satisfying `media-src 'self'` in the CSP).
 //
 // Abuse is constrained by (1) requiring an authenticated session and (2) a
-// strict host allowlist so this can never act as an open proxy.
+// strict host allowlist validated on the initial URL and every redirect hop.
 
 export const runtime = "nodejs";
 
-const ALLOWED_HOSTS = new Set(["video.twimg.com", "pbs.twimg.com"]);
+const ALLOWED_HOSTS = new Set<string>(MEDIA_PROXY_HOSTS);
 
 const MAX_MEDIA_PROXY_SIZE_BYTES = 150 * 1024 * 1024; // 150 MB — enough for long videos, bounded
 const MEDIA_PROXY_TIMEOUT_MS = 15_000;
@@ -47,18 +52,6 @@ const PASSTHROUGH_RESPONSE_HEADERS = [
   "etag",
 ] as const;
 
-function isAllowedUrl(raw: string): URL | null {
-  let parsed: URL;
-  try {
-    parsed = new URL(raw);
-  } catch {
-    return null;
-  }
-  if (parsed.protocol !== "https:") return null;
-  if (!ALLOWED_HOSTS.has(parsed.hostname)) return null;
-  return parsed;
-}
-
 export async function GET(req: NextRequest) {
   const user = await getDbUser();
   if (!user) {
@@ -70,8 +63,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Missing url parameter" }, { status: 400 });
   }
 
-  const upstreamUrl = isAllowedUrl(target);
-  if (!upstreamUrl) {
+  if (!isAllowlistedMediaProxyUrl(target)) {
     return NextResponse.json({ error: "URL not allowed" }, { status: 400 });
   }
 
@@ -93,14 +85,28 @@ export async function GET(req: NextRequest) {
 
   let upstream: Response;
   try {
-    upstream = await fetch(upstreamUrl, {
-      headers: forwardHeaders,
-      // Server-side fetch deliberately sends no Referer (avoids the CDN's
-      // hotlink 403). Do not add one.
-      redirect: "follow",
-      cache: "no-store",
-      signal: AbortSignal.timeout(MEDIA_PROXY_TIMEOUT_MS),
+    const result = await fetchAllowlistedUrl(target, {
+      allowedHosts: ALLOWED_HOSTS,
+      init: {
+        headers: forwardHeaders,
+        // Server-side fetch deliberately sends no Referer (avoids the CDN's
+        // hotlink 403). Do not add one.
+        cache: "no-store",
+        signal: AbortSignal.timeout(MEDIA_PROXY_TIMEOUT_MS),
+      },
     });
+    if (!result.ok) {
+      return NextResponse.json(
+        {
+          error:
+            result.reason === "too_many_redirects"
+              ? "Too many redirects"
+              : "URL not allowed",
+        },
+        { status: 502 }
+      );
+    }
+    upstream = result.response;
   } catch (error) {
     // Node.js fetch aborts throw AbortError; some runtimes use TimeoutError.
     const isTimeout =
@@ -112,14 +118,8 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Upstream fetch failed" }, { status: 502 });
   }
 
-  // `redirect: "follow"` means the final response may come from a different
-  // host than the one we validated — re-check so an upstream redirect can
-  // never turn this into an open proxy.
-  if (!isAllowedUrl(upstream.url)) {
-    return NextResponse.json({ error: "URL not allowed" }, { status: 502 });
-  }
-
   if (!upstream.ok && upstream.status !== 206) {
+    await upstream.body?.cancel().catch(() => undefined);
     return NextResponse.json(
       { error: "Upstream error" },
       { status: upstream.status === 404 ? 404 : 502 }
@@ -130,6 +130,7 @@ export async function GET(req: NextRequest) {
   if (upstreamContentType) {
     const baseType = upstreamContentType.split(";")[0].trim().toLowerCase();
     if (!ALLOWED_CONTENT_TYPES.has(baseType)) {
+      await upstream.body?.cancel().catch(() => undefined);
       return NextResponse.json(
         { error: "Unsupported media type" },
         { status: 502 }
@@ -139,6 +140,7 @@ export async function GET(req: NextRequest) {
 
   const declaredSize = getDeclaredMediaSize(upstream.headers);
   if (declaredSize !== null && declaredSize > MAX_MEDIA_PROXY_SIZE_BYTES) {
+    await upstream.body?.cancel().catch(() => undefined);
     return NextResponse.json(
       { error: "Media too large" },
       { status: 413 }
