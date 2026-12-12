@@ -2,6 +2,15 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
+function classPatternRule(pattern, message) {
+  return [
+    { selector: `Literal[value=${pattern}]`, message },
+    { selector: `TemplateElement[value.raw=${pattern}]`, message },
+  ];
+}
+
+// #66 — SSRF. Applies to every src TS/TSX file, including tests and every
+// override below. A later block must re-spread these or the ban disappears.
 const securitySyntaxRules = [
   {
     selector: "Property[key.name='redirect'][value.value='follow']",
@@ -15,6 +24,7 @@ const securitySyntaxRules = [
   },
 ];
 
+// #67 — Orbit decision source policy.
 const orbitDecisionSqlGuardRules = [
   {
     selector:
@@ -47,92 +57,84 @@ const orbitDecisionSourceGuardRules = [
   ...orbitDecisionSqlGuardRules,
 ];
 
-const designSyntaxRules = [
-        {
-          selector:
-            "Literal[value=/rounded-sm border border-hairline-(soft|strong) bg-surface-/]",
-          message:
-            "Hand-rolled surface recipe — use a surface-* utility (surface-card/veil/solid/inset/inset-strong/overlay) from globals.css.",
-        },
-        {
-          selector:
-            "TemplateElement[value.raw=/rounded-sm border border-hairline-(soft|strong) bg-surface-/]",
-          message:
-            "Hand-rolled surface recipe — use a surface-* utility (surface-card/veil/solid/inset/inset-strong/overlay) from globals.css.",
-        },
-        {
-          selector:
-            "Literal[value=/tracking-.0[.](?!08em|14em)[0-9]+em./]",
-          message:
-            "Off-contract tracking — labels use tracking-[0.08em] (micro), tracking-wider (sections), or tracking-[0.14em] (chrome).",
-        },
-        {
-          selector: "Literal[value=/focus-visible:ring-primary/]",
-          message:
-            "Off-contract focus ring — use focus-visible:ring-2 focus-visible:ring-ring/45.",
-        },
-        {
-          selector: "Literal[value=/rounded-(xl|2xl|3xl|4xl)(?![-a-z])/]",
-          message:
-            "Off-contract radius — components use rounded-sm (micro-elements rounded-[2px]; circles rounded-full).",
-        },
-        {
-          selector: "TemplateElement[value.raw=/rounded-(xl|2xl|3xl|4xl)(?![-a-z])/]",
-          message:
-            "Off-contract radius — components use rounded-sm (micro-elements rounded-[2px]; circles rounded-full).",
-        },
-        {
-          selector: "Literal[value=/\\brounded-(lg|md)\\b/]",
-          message:
-            "Off-contract radius — components use rounded-sm (micro-elements rounded-[2px]; circles rounded-full).",
-        },
-        {
-          selector: "TemplateElement[value.raw=/\\brounded-(lg|md)\\b/]",
-          message:
-            "Off-contract radius — components use rounded-sm (micro-elements rounded-[2px]; circles rounded-full).",
-        },
-        {
-          selector:
-            "Literal[value=/\\bbg-surface-[^\\s\"']+.*\\bdark:(?:[^\\s\"']*:)*(?:bg-|border-white)/]",
-          message:
-            "Dark-modified surface hand-roll — rely on surface-* utilities and theme tokens instead of dark:bg-white/... overrides.",
-        },
-        {
-          selector:
-            "TemplateElement[value.raw=/\\bbg-surface-[^\\s\"'`]+.*\\bdark:(?:[^\\s\"'`]*:)*(?:bg-|border-white)/]",
-          message:
-            "Dark-modified surface hand-roll — rely on surface-* utilities and theme tokens instead of dark:bg-white/... overrides.",
-        },
-        {
-          selector: "Literal[value=/hover:bg-accent-soft/]",
-          message:
-            "Accent hover wash — hovers are neutral: use hover:bg-hover. The accent is reserved for selected state.",
-        },
-        {
-          selector: "TemplateElement[value.raw=/hover:bg-accent-soft/]",
-          message:
-            "Accent hover wash — hovers are neutral: use hover:bg-hover. The accent is reserved for selected state.",
-        },
-        {
-          selector: "Literal[value=/\\buppercase\\s+tracking-/]",
-          message:
-            "Uppercase tracked micro-label — labels are sentence case (SANS_LABEL / useTypography()).",
-        },
-        {
-          selector: "TemplateElement[value.raw=/\\buppercase\\s+tracking-/]",
-          message:
-            "Uppercase tracked micro-label — labels are sentence case (SANS_LABEL / useTypography()).",
-        },
-        {
-          selector: "Literal[value=/(?:^|\\s)shadow-[\\[]/]",
-          message:
-            "Custom arbitrary shadow — use surface-overlay or a sanctioned surface utility; only surface-overlay's stage shadow is permitted.",
-        },
-        {
-          selector: "TemplateElement[value.raw=/(?:^|\\s)shadow-[\\[]/]",
-          message:
-            "Custom arbitrary shadow — use surface-overlay or a sanctioned surface utility; only surface-overlay's stage shadow is permitted.",
-        },
+// #68 — Design language contract (see AGENTS.md).
+const baseDesignSyntaxRules = [
+  ...classPatternRule(
+    "/rounded-sm border border-hairline-(soft|strong) bg-surface-/",
+    "Hand-rolled surface recipe — use a surface-* utility (surface-card/veil/solid/inset/inset-strong/overlay) from globals.css."
+  ),
+  {
+    selector: "Literal[value=/tracking-.0[.](?!08em|14em)[0-9]+em./]",
+    message:
+      "Off-contract tracking — labels use tracking-[0.08em] (micro), tracking-wider (sections), or tracking-[0.14em] (chrome).",
+  },
+  ...classPatternRule(
+    "/focus(?:-visible)?:ring-primary/",
+    "Off-contract focus ring — use focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/45."
+  ),
+  ...classPatternRule(
+    "/\\bring-(?:3|\\[3px\\])(?![-\\w])/",
+    "Off-contract focus ring width — use focus-visible:ring-2 focus-visible:ring-ring/45 (never ring-3 or ring-[3px])."
+  ),
+  ...classPatternRule(
+    "/rounded-(xl|2xl|3xl|4xl)(?![-a-z])/",
+    "Off-contract radius — components use rounded-sm (micro-elements rounded-[2px]; circles rounded-full)."
+  ),
+  ...classPatternRule(
+    "/\\brounded-(lg|md)\\b/",
+    "Off-contract radius — components use rounded-sm (micro-elements rounded-[2px]; circles rounded-full)."
+  ),
+  ...classPatternRule(
+    "/\\bbg-surface-[^\\s\"'`]+.*\\bdark:(?:[^\\s\"'`]*:)*(?:bg-|border-white)/",
+    "Dark-modified surface hand-roll — rely on surface-* utilities and theme tokens instead of dark:bg-white/... overrides."
+  ),
+  ...classPatternRule(
+    "/hover:bg-accent-soft/",
+    "Accent hover wash — hovers are neutral: use hover:bg-hover. The accent is reserved for selected state."
+  ),
+  ...classPatternRule(
+    "/\\buppercase\\s+tracking-/",
+    "Uppercase tracked micro-label — labels are sentence case (SANS_LABEL / useTypography())."
+  ),
+  ...classPatternRule(
+    "/(?:^|\\s)shadow-[\\[]/",
+    "Custom arbitrary shadow — use surface-overlay or a sanctioned surface utility; only surface-overlay's stage shadow is permitted."
+  ),
+  ...classPatternRule(
+    "/(?:^|[\\s:])shadow-(?:2xs|xs|sm|md|lg|xl|2xl)(?![-\\w])/",
+    "Off-contract shadow — use flat hairline borders, or surface-overlay for the one sanctioned stage shadow (see Elevation in AGENTS.md)."
+  ),
+  ...classPatternRule(
+    "/(?:^|[\\s:])(?:text|bg|border|ring|from|to|via)-(?:emerald|amber|red|rose)-[0-9]{2,3}\\b/",
+    "Hard-coded status palette color — use semantic tokens (success, warning, destructive) instead of emerald/amber/red/rose."
+  ),
+  ...classPatternRule(
+    "/dark:text-white\\//",
+    "Hard-coded dark:text-white/* override — use semantic text tokens (foreground, muted-foreground)."
+  ),
+];
+
+const backdropBlurRules = classPatternRule(
+  "/(?:^|[\\s:])backdrop-blur(?:-(?:xs|sm|md|lg|xl|2xl|3xl|\\[[^\\]]+\\]))?(?!-none)(?![-\\w])/",
+  "Unsanctioned backdrop-blur — blur is restricted to sticky header chrome (src/lib/app-chrome.ts) and modal backdrops (appOverlayBackdropClassName in src/lib/app-layout.ts)."
+);
+
+const viewportHeightRules = [
+  ...classPatternRule(
+    "/(?:^|[\\s:])(?:min-h-screen|max-h-screen|h-screen)(?![-\\w])/",
+    "Hand-rolled viewport height — use AppPageShell or tokens from src/lib/app-layout.ts (see Viewport layout contract in AGENTS.md)."
+  ),
+  ...classPatternRule(
+    "/\\b100d?vh\\b/",
+    "Hand-rolled viewport height — use AppPageShell or tokens from src/lib/app-layout.ts (see Viewport layout contract in AGENTS.md)."
+  ),
+];
+
+// Design + backdrop + viewport. Omitted piecemeal by the exemptions below.
+const designContractRules = [
+  ...baseDesignSyntaxRules,
+  ...backdropBlurRules,
+  ...viewportHeightRules,
 ];
 
 const eslintConfig = defineConfig([
@@ -144,14 +146,15 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    // Design language + Orbit decision source + SSRF guardrails — see AGENTS.md.
-    // Flat config replaces no-restricted-syntax wholesale: every later override
-    // below re-spreads the rules that must still apply to its files.
+    // Baseline. Flat config replaces no-restricted-syntax wholesale: every
+    // later block re-spreads the rules that must still apply to its files.
+    // Order: tests, then auth (auth wins on overlap), then exact-file
+    // exemptions that do not overlap each other.
     files: ["src/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-syntax": [
         "error",
-        ...designSyntaxRules,
+        ...designContractRules,
         ...securitySyntaxRules,
         ...orbitDecisionSourceGuardRules,
         ...orbitDecisionSourceLiteralGuardRules,
@@ -159,23 +162,24 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    // Tests may construct fixture payloads with raw source strings, but still
-    // must go through scoped readers rather than unguarded prisma.orbitDecisionEvent queries.
-    // securitySyntaxRules is repeated because this block replaces the src/** rule.
+    // Fixture source literals are allowed. Design, viewport, backdrop, the
+    // SSRF ban, the direct-query ban, and the SQL filter ban still apply.
+    // Kept before the auth block so auth tests do not regain design rules.
     files: ["src/**/*.test.{ts,tsx}"],
     rules: {
       "no-restricted-syntax": [
         "error",
-        ...designSyntaxRules,
+        ...designContractRules,
         ...securitySyntaxRules,
         ...orbitDecisionSourceGuardRules,
       ],
     },
   },
   {
-    // Auth splash is allowed intentional glow/shadow effects for marketing chrome.
-    // This block replaces no-restricted-syntax for src/components/auth/**, so the
-    // SSRF ban and Orbit decision guardrails are re-spread here (design rules are not).
+    // Auth splash may use intentional glow and shadow. Design, backdrop, and
+    // viewport rules are omitted. SSRF and Orbit guardrails (direct query,
+    // SQL filter, and source literals) stay on, including for auth tests,
+    // because this block replaces the test override for src/components/auth/**.
     files: ["src/components/auth/**"],
     rules: {
       "no-restricted-syntax": [
@@ -187,16 +191,45 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    // Central scoped OrbitDecisionEvent readers live here, so the direct-query
-    // ban is omitted. SQL filters, source literals, design rules, and the
-    // redirect:"follow" ban still apply — this block would drop them otherwise.
+    // Scoped OrbitDecisionEvent readers live here, so the direct-query ban is
+    // omitted. Design, backdrop, viewport, SSRF, SQL filters, and source
+    // literals still apply. Exact path, so it does not match the *.test file.
     files: ["src/lib/orbit-decision-events.ts"],
     rules: {
       "no-restricted-syntax": [
         "error",
-        ...designSyntaxRules,
+        ...designContractRules,
         ...securitySyntaxRules,
         ...orbitDecisionSqlGuardRules,
+        ...orbitDecisionSourceLiteralGuardRules,
+      ],
+    },
+  },
+  {
+    // Sticky header chrome is a sanctioned backdrop-blur surface, so those
+    // rules are omitted. Design, viewport, SSRF, and Orbit rules stay.
+    files: ["src/lib/app-chrome.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...baseDesignSyntaxRules,
+        ...viewportHeightRules,
+        ...securitySyntaxRules,
+        ...orbitDecisionSourceGuardRules,
+        ...orbitDecisionSourceLiteralGuardRules,
+      ],
+    },
+  },
+  {
+    // Shared layout tokens own modal backdrop blur and viewport height math,
+    // so both of those rule groups are omitted. Design, SSRF, and Orbit stay.
+    files: ["src/lib/app-layout.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...baseDesignSyntaxRules,
+        ...securitySyntaxRules,
+        ...orbitDecisionSourceGuardRules,
         ...orbitDecisionSourceLiteralGuardRules,
       ],
     },

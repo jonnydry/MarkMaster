@@ -67,9 +67,9 @@ export function getScanFailurePresentation(error: OrbitScanFailure): {
       return {
         Icon: AlertTriangle,
         label: "Provider",
-        badgeClassName: "border-rose-300/30 bg-rose-300/10 text-rose-100",
-        panelClassName: "border-rose-300/25 bg-rose-300/10",
-        iconClassName: "text-rose-200",
+        badgeClassName: "border-destructive/30 bg-destructive/10 text-destructive",
+        panelClassName: "border-destructive/25 bg-destructive/10",
+        iconClassName: "text-destructive",
         helper: "Retry the pass, or scan a smaller selected set while xAI recovers.",
       };
   }
