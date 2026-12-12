@@ -94,6 +94,7 @@
     "@xmldom/xmldom": "0.8.15",
     "browserslist": "4.28.8",
     "deepmerge-ts": "8.0.1",
+    "effect": "3.22.1",
     "fast-uri": "3.1.8",
     "ip-address": "10.7.3",
     "js-yaml": "4.3.2",
