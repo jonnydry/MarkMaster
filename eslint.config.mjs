@@ -2,6 +2,19 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
+const securitySyntaxRules = [
+  {
+    selector: "Property[key.name='redirect'][value.value='follow']",
+    message:
+      "Do not use redirect: \"follow\" in fetch — use redirect: \"manual\" and validate every hop (e.g. fetchAllowlistedUrl in src/lib/image-fetch-allowlist.ts or fetchPublic in src/lib/link-preview.ts) so redirects cannot bypass SSRF checks.",
+  },
+  {
+    selector: "Property[key.value='redirect'][value.value='follow']",
+    message:
+      "Do not use redirect: \"follow\" in fetch — use redirect: \"manual\" and validate every hop (e.g. fetchAllowlistedUrl in src/lib/image-fetch-allowlist.ts or fetchPublic in src/lib/link-preview.ts) so redirects cannot bypass SSRF checks.",
+  },
+];
+
 const orbitDecisionSqlGuardRules = [
   {
     selector:
@@ -131,12 +144,15 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    // Design language + Orbit decision source guardrails — see AGENTS.md.
+    // Design language + Orbit decision source + SSRF guardrails — see AGENTS.md.
+    // Flat config replaces no-restricted-syntax wholesale: every later override
+    // below re-spreads the rules that must still apply to its files.
     files: ["src/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-syntax": [
         "error",
         ...designSyntaxRules,
+        ...securitySyntaxRules,
         ...orbitDecisionSourceGuardRules,
         ...orbitDecisionSourceLiteralGuardRules,
       ],
@@ -145,33 +161,41 @@ const eslintConfig = defineConfig([
   {
     // Tests may construct fixture payloads with raw source strings, but still
     // must go through scoped readers rather than unguarded prisma.orbitDecisionEvent queries.
+    // securitySyntaxRules is repeated because this block replaces the src/** rule.
     files: ["src/**/*.test.{ts,tsx}"],
     rules: {
       "no-restricted-syntax": [
         "error",
         ...designSyntaxRules,
+        ...securitySyntaxRules,
         ...orbitDecisionSourceGuardRules,
       ],
     },
   },
   {
     // Auth splash is allowed intentional glow/shadow effects for marketing chrome.
+    // This block replaces no-restricted-syntax for src/components/auth/**, so the
+    // SSRF ban and Orbit decision guardrails are re-spread here (design rules are not).
     files: ["src/components/auth/**"],
     rules: {
       "no-restricted-syntax": [
         "error",
+        ...securitySyntaxRules,
         ...orbitDecisionSourceGuardRules,
         ...orbitDecisionSourceLiteralGuardRules,
       ],
     },
   },
   {
-    // Central scoped OrbitDecisionEvent readers live here.
+    // Central scoped OrbitDecisionEvent readers live here, so the direct-query
+    // ban is omitted. SQL filters, source literals, design rules, and the
+    // redirect:"follow" ban still apply — this block would drop them otherwise.
     files: ["src/lib/orbit-decision-events.ts"],
     rules: {
       "no-restricted-syntax": [
         "error",
         ...designSyntaxRules,
+        ...securitySyntaxRules,
         ...orbitDecisionSqlGuardRules,
         ...orbitDecisionSourceLiteralGuardRules,
       ],
