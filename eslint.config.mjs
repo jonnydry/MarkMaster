@@ -2,20 +2,20 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
-const eslintConfig = defineConfig([
-  ...nextVitals,
-  ...nextTs,
+const securitySyntaxRules = [
   {
-    rules: {
-      "@next/next/no-img-element": "off",
-    },
+    selector: "Property[key.name='redirect'][value.value='follow']",
+    message:
+      "Do not use redirect: \"follow\" in fetch — use redirect: \"manual\" and validate every hop (e.g. fetchAllowlistedUrl in src/lib/image-fetch-allowlist.ts or fetchPublic in src/lib/link-preview.ts) so redirects cannot bypass SSRF checks.",
   },
   {
-    // Design language guardrails — see "Design language contract" in AGENTS.md.
-    files: ["src/**/*.{ts,tsx}"],
-    rules: {
-      "no-restricted-syntax": [
-        "error",
+    selector: "Property[key.value='redirect'][value.value='follow']",
+    message:
+      "Do not use redirect: \"follow\" in fetch — use redirect: \"manual\" and validate every hop (e.g. fetchAllowlistedUrl in src/lib/image-fetch-allowlist.ts or fetchPublic in src/lib/link-preview.ts) so redirects cannot bypass SSRF checks.",
+  },
+];
+
+const designSyntaxRules = [
         {
           selector:
             "Literal[value=/rounded-sm border border-hairline-(soft|strong) bg-surface-/]",
@@ -101,14 +101,33 @@ const eslintConfig = defineConfig([
           message:
             "Custom arbitrary shadow — use surface-overlay or a sanctioned surface utility; only surface-overlay's stage shadow is permitted.",
         },
+];
+
+const eslintConfig = defineConfig([
+  ...nextVitals,
+  ...nextTs,
+  {
+    rules: {
+      "@next/next/no-img-element": "off",
+    },
+  },
+  {
+    // Design language + security guardrails — see AGENTS.md.
+    files: ["src/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...designSyntaxRules,
+        ...securitySyntaxRules,
       ],
     },
   },
   {
-    // Auth splash is allowed intentional glow/shadow effects for marketing chrome.
+    // Auth splash is allowed intentional glow/shadow effects for marketing chrome,
+    // while security syntax guardrails still apply.
     files: ["src/components/auth/**"],
     rules: {
-      "no-restricted-syntax": "off",
+      "no-restricted-syntax": ["error", ...securitySyntaxRules],
     },
   },
   globalIgnores([
