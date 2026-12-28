@@ -146,6 +146,25 @@ const eslintConfig = defineConfig([
     },
   },
   {
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/lib/client-sign-out.ts", "src/**/*.test.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "next-auth/react",
+              importNames: ["signOut"],
+              message:
+                "Import signOut from @/lib/client-sign-out so cached Orbit graph ETags are cleared before signing out.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Baseline. Flat config replaces no-restricted-syntax wholesale: every
     // later block re-spreads the rules that must still apply to its files.
     // Order: tests, then auth (auth wins on overlap), then exact-file

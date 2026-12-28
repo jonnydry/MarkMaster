@@ -8,11 +8,17 @@ describe("sign-out etag clearing", () => {
       "src/app/(main)/settings/settings-client.tsx",
       "utf8"
     );
+    const authSplash = readFileSync(
+      "src/components/auth/orbital-auth-experience.tsx",
+      "utf8"
+    );
 
     expect(userNav).toContain('import { signOut } from "@/lib/client-sign-out"');
     expect(userNav).not.toContain("next-auth/react");
     expect(settings).toContain('import { signOut } from "@/lib/client-sign-out"');
-    expect(settings).not.toContain("signOut } from \"next-auth/react\"");
+    expect(settings).not.toContain('signOut } from "next-auth/react"');
     expect(settings.match(/signOut\(/g)?.length).toBe(2);
+    expect(authSplash).toContain('import { signOut } from "@/lib/client-sign-out"');
+    expect(authSplash).not.toContain('signOut } from "next-auth/react"');
   });
 });

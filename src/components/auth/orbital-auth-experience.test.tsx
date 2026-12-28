@@ -4,10 +4,15 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { signIn, signOut } from "next-auth/react";
+import { clearOrbitGraphEtags } from "@/hooks/use-orbit-graph";
 
 vi.mock("next-auth/react", () => ({
   signIn: vi.fn(),
   signOut: vi.fn(),
+}));
+
+vi.mock("@/hooks/use-orbit-graph", () => ({
+  clearOrbitGraphEtags: vi.fn(),
 }));
 
 vi.mock("next/image", () => ({
@@ -56,6 +61,9 @@ describe("OrbitalAuthExperience", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
     const order: string[] = [];
+    vi.mocked(clearOrbitGraphEtags).mockImplementation(() => {
+      order.push("clearOrbitGraphEtags");
+    });
     vi.mocked(signOut).mockImplementation(async () => {
       order.push("signOut");
     });
@@ -85,7 +93,7 @@ describe("OrbitalAuthExperience", () => {
         }),
       }),
     );
-    expect(order).toEqual(["signOut", "signIn"]);
+    expect(order).toEqual(["clearOrbitGraphEtags", "signOut", "signIn"]);
     expect(signIn).toHaveBeenCalledWith("twitter", { callbackUrl: "/dashboard" });
   });
 });
