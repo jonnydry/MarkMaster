@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 
+import { readJsonBody } from "@/lib/request-body";
 import {
   isSyncWorkerAuthorized,
   processPendingSyncRuns,
@@ -8,6 +10,10 @@ import {
 
 /** Dedicated invocation budget for long-running sync work. */
 export const maxDuration = 300;
+
+const workerBodySchema = z.object({
+  runId: z.string().trim().min(1).optional(),
+});
 
 async function handleWorkerRequest(req: NextRequest) {
   if (!isSyncWorkerAuthorized(req)) {
@@ -18,12 +24,15 @@ async function handleWorkerRequest(req: NextRequest) {
   // on POST so callers can target a specific runId; GET always drains pending.
   let runId: string | undefined;
   if (req.method === "POST") {
-    try {
-      const body = (await req.json()) as { runId?: string };
-      runId = body.runId;
-    } catch {
-      runId = undefined;
+    const body = await readJsonBody(req);
+    if (!body.ok) {
+      return NextResponse.json({ error: body.error }, { status: body.status });
     }
+    const parsed = workerBodySchema.safeParse(body.data);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+    }
+    runId = parsed.data.runId;
   }
 
   if (runId) {

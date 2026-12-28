@@ -101,4 +101,66 @@ describe("/api/internal/sync/worker", () => {
     });
     expect(processPendingSyncRunsMock).toHaveBeenCalledWith(3);
   });
+
+  it("drains pending runs via POST when the body is empty", async () => {
+    const { POST } = await import("./route");
+
+    const response = await POST(
+      new Request("http://localhost/api/internal/sync/worker", {
+        method: "POST",
+        headers: { Authorization: "Bearer test-secret" },
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(processPendingSyncRunsMock).toHaveBeenCalledWith(3);
+    expect(processSyncRunMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects malformed JSON on POST with 400", async () => {
+    const { POST } = await import("./route");
+
+    const response = await POST(
+      new Request("http://localhost/api/internal/sync/worker", {
+        method: "POST",
+        headers: { Authorization: "Bearer test-secret" },
+        body: "{bad-json",
+      })
+    );
+
+    expect(response.status).toBe(400);
+    expect(processSyncRunMock).not.toHaveBeenCalled();
+    expect(processPendingSyncRunsMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects non-string runId on POST with 400", async () => {
+    const { POST } = await import("./route");
+
+    const response = await POST(
+      new Request("http://localhost/api/internal/sync/worker", {
+        method: "POST",
+        headers: { Authorization: "Bearer test-secret" },
+        body: JSON.stringify({ runId: 123 }),
+      })
+    );
+
+    expect(response.status).toBe(400);
+    expect(processSyncRunMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects oversized POST bodies with 413", async () => {
+    const { POST } = await import("./route");
+
+    const response = await POST(
+      new Request("http://localhost/api/internal/sync/worker", {
+        method: "POST",
+        headers: { Authorization: "Bearer test-secret" },
+        body: JSON.stringify({ runId: "x".repeat(70 * 1024) }),
+      })
+    );
+
+    expect(response.status).toBe(413);
+    expect(processSyncRunMock).not.toHaveBeenCalled();
+    expect(processPendingSyncRunsMock).not.toHaveBeenCalled();
+  });
 });
