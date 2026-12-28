@@ -57,6 +57,25 @@ const orbitDecisionSourceGuardRules = [
   ...orbitDecisionSqlGuardRules,
 ];
 
+// #17 — Hidden kept pages must not subscribe to live Next.js URL hooks.
+const keptRouteUseSearchParamsGuardRules = [
+  {
+    selector:
+      "ImportDeclaration[source.value='next/navigation'] > ImportSpecifier[imported.name='useSearchParams']",
+    message:
+      "Do not import useSearchParams from next/navigation — use useRouteSearchParams(route) from @/hooks/use-route-search-params so hidden kept pages do not re-render on another route's query change.",
+  },
+];
+
+const keptRouteUsePathnameGuardRules = [
+  {
+    selector:
+      "ImportDeclaration[source.value='next/navigation'] > ImportSpecifier[imported.name='usePathname']",
+    message:
+      "Do not import usePathname from next/navigation in kept routes or page hooks — use usePageActive() from @/components/page-activity so hidden kept pages do not re-render on unrelated route changes.",
+  },
+];
+
 // #68 — Design language contract (see AGENTS.md).
 const baseDesignSyntaxRules = [
   ...classPatternRule(
@@ -172,6 +191,62 @@ const eslintConfig = defineConfig([
         ...designContractRules,
         ...securitySyntaxRules,
         ...orbitDecisionSourceGuardRules,
+      ],
+    },
+  },
+  {
+    // Kept-route pages, shared components, and hooks must read route-scoped
+    // query params via useRouteSearchParams(route) instead of live useSearchParams.
+    files: [
+      "src/app/(main)/**/*.{ts,tsx}",
+      "src/components/**/*.{ts,tsx}",
+      "src/hooks/**/*.{ts,tsx}",
+    ],
+    ignores: [
+      "src/**/*.test.{ts,tsx}",
+      "src/components/auth/**",
+      "src/hooks/use-route-search-params.tsx",
+      "src/hooks/use-orbit-map-url.ts",
+    ],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...designContractRules,
+        ...securitySyntaxRules,
+        ...orbitDecisionSourceGuardRules,
+        ...orbitDecisionSourceLiteralGuardRules,
+        ...keptRouteUseSearchParamsGuardRules,
+      ],
+    },
+  },
+  {
+    // Kept routes and their hooks must not subscribe to live usePathname either;
+    // use usePageActive() from @/components/page-activity instead.
+    files: [
+      "src/app/(main)/dashboard/**/*.{ts,tsx}",
+      "src/app/(main)/orbit/orbit-client.tsx",
+      "src/app/(main)/orbit/page.tsx",
+      "src/app/(main)/collections/collections-client.tsx",
+      "src/app/(main)/collections/page.tsx",
+      "src/app/(main)/analytics/**/*.{ts,tsx}",
+      "src/app/(main)/settings/**/*.{ts,tsx}",
+      "src/hooks/**/*.{ts,tsx}",
+    ],
+    ignores: [
+      "src/**/*.test.{ts,tsx}",
+      "src/hooks/use-route-search-params.tsx",
+      "src/hooks/use-orbit-map-url.ts",
+      "src/hooks/use-collection-detail-page.ts",
+    ],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...designContractRules,
+        ...securitySyntaxRules,
+        ...orbitDecisionSourceGuardRules,
+        ...orbitDecisionSourceLiteralGuardRules,
+        ...keptRouteUseSearchParamsGuardRules,
+        ...keptRouteUsePathnameGuardRules,
       ],
     },
   },

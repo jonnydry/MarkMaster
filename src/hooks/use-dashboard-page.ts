@@ -3,9 +3,10 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { toast } from "@/lib/toast";
 
+import { usePageActive } from "@/components/page-activity";
 import { visiblePathname } from "@/components/route-preview";
 import { useRouteSearchParams } from "@/hooks/use-route-search-params";
 import { useBookmarkViewMode } from "@/hooks/use-bookmark-view-mode";
@@ -75,7 +76,7 @@ export function useDashboardPage() {
     collectionId: collectionFromUrl ?? "",
     bookmarkId: bookmarkFromUrl ?? "",
   });
-  const pathname = usePathname();
+  const isPageActive = usePageActive();
   const urlIntent = [
     tagFromUrl ?? "",
     tagsFromUrl ?? "",
@@ -85,7 +86,7 @@ export function useDashboardPage() {
   ].join("\0");
   const appliedUrlIntent = useRef(urlIntent);
   useEffect(() => {
-    if (pathname !== "/dashboard") return;
+    if (!isPageActive) return;
     if (!tagFromUrl && !tagsFromUrl && !authorFromUrl && !collectionFromUrl && !bookmarkFromUrl) {
       return;
     }
@@ -100,7 +101,7 @@ export function useDashboardPage() {
     bookmarkFromUrl,
     collectionFromUrl,
     filters,
-    pathname,
+    isPageActive,
     tagFromUrl,
     tagsFromUrl,
     urlIntent,
