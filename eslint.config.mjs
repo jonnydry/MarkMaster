@@ -253,6 +253,24 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  {
+    files: ["src/app/api/**/route.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...designContractRules,
+        ...securitySyntaxRules,
+        ...orbitDecisionSourceGuardRules,
+        ...orbitDecisionSourceLiteralGuardRules,
+        {
+          selector:
+            "CallExpression[arguments.length=0][callee.type='MemberExpression'][callee.property.name='json'][callee.object.name=/^(?:req|request|nextRequest)$/i]",
+          message:
+            "Use readJsonBody(req) from @/lib/request-body instead of req.json() so API request bodies enforce size limits and uniform 400/413 errors.",
+        },
+      ],
+    },
+  },
   globalIgnores([
     ".next/**",
     "out/**",

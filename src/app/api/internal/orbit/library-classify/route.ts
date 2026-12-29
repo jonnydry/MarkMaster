@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
 import { driveOrbitLibraryRun } from "@/lib/orbit-library-classify";
+import { readJsonBody } from "@/lib/request-body";
 import { isSyncWorkerAuthorized } from "@/lib/sync-queue";
 
 export const maxDuration = 240;
@@ -16,7 +17,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const parsed = workerBodySchema.safeParse(await req.json().catch(() => null));
+  const body = await readJsonBody(req);
+  if (!body.ok) {
+    return NextResponse.json({ error: body.error }, { status: body.status });
+  }
+
+  const parsed = workerBodySchema.safeParse(body.data);
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
   }
