@@ -15,6 +15,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(navigation.search),
 }));
 
+import { PageActiveProvider, usePageActive } from "@/components/page-activity";
 import {
   RouteSearchParamsProvider,
   useRouteSearchParams,
@@ -130,5 +131,49 @@ describe("useRouteSearchParams", () => {
     expect(renders.analytics).toBe(2);
     expect(screen.getByTestId("analytics")).toHaveTextContent("tab=activity");
     expect(screen.getByTestId("dashboard")).toHaveTextContent("tag=abc");
+  });
+
+  it("does not re-render a hidden page gated with usePageActive across unrelated route switches", () => {
+    const probeRenders = { count: 0 };
+    const ActiveDashboardProbe = memo(function ActiveDashboardProbe() {
+      const active = usePageActive();
+      const params = useRouteSearchParams("/dashboard");
+      useEffect(() => {
+        probeRenders.count += 1;
+      });
+      return (
+        <span data-testid="active-dashboard">
+          {active ? "on" : "off"}:{params.toString()}
+        </span>
+      );
+    });
+
+    function Shell({ pathname }: { pathname: string }) {
+      return (
+        <RouteSearchParamsProvider>
+          <PageActiveProvider active={pathname === "/dashboard"}>
+            <ActiveDashboardProbe />
+          </PageActiveProvider>
+        </RouteSearchParamsProvider>
+      );
+    }
+
+    go("/dashboard", "tag=abc");
+    const view = render(<Shell pathname="/dashboard" />);
+    expect(probeRenders.count).toBe(1);
+
+    go("/orbit", "");
+    view.rerender(<Shell pathname="/orbit" />);
+    expect(probeRenders.count).toBe(2);
+
+    go("/collections", "");
+    view.rerender(<Shell pathname="/collections" />);
+    go("/analytics", "tab=activity");
+    view.rerender(<Shell pathname="/analytics" />);
+    go("/settings", "");
+    view.rerender(<Shell pathname="/settings" />);
+
+    expect(probeRenders.count).toBe(2);
+    expect(screen.getByTestId("active-dashboard")).toHaveTextContent("off:tag=abc");
   });
 });
